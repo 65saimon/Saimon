@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural Network — MD Saimon</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+  }
+  .wrap {
+    position: relative;
+    width: 100vw;
+    max-width: 900px;
+    height: 520px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+  .label {
+    position: absolute;
+    top: 18px;
+    left: 20px;
+    color: rgba(255,255,255,0.45);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .legend {
+    position: absolute;
+    bottom: 18px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .leg-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.4);
+  }
+  .dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .badge {
+    position: absolute;
+    bottom: 18px;
+    left: 20px;
+    font-size: 11px;
+    color: rgba(255,255,255,0.22);
+    letter-spacing: 0.06em;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="c"></canvas>
+  <div class="label">Deep Learning · Signal Propagation</div>
+  <div class="legend">
+    <div class="leg-row"><div class="dot" style="background:#7F77DD"></div>Input layer</div>
+    <div class="leg-row"><div class="dot" style="background:#1D9E75"></div>Hidden layers</div>
+    <div class="leg-row"><div class="dot" style="background:#D85A30"></div>Output layer</div>
+  </div>
+  <div class="badge">MD Saimon · AI & Machine Learning</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const LAYERS = [4, 6, 8, 6, 3];
+const COLORS  = ['#7F77DD','#1D9E75','#1D9E75','#1D9E75','#D85A30'];
+const GLOWS   = ['#AFA9EC','#5DCAA5','#5DCAA5','#5DCAA5','#F0997B'];
+
+let W, H, nodes=[], edges=[], signals=[];
+let rotX=0.28, rotY=0.5, dragging=false, lastMX=0, lastMY=0;
+let frame=0;
+
+function resize(){
+  const rect = canvas.getBoundingClientRect();
+  W = canvas.width  = rect.width  * devicePixelRatio;
+  H = canvas.height = rect.height * devicePixelRatio;
+  buildNet();
+}
+
+function buildNet(){
+  nodes=[]; edges=[];
+  const depth = LAYERS.length;
+  LAYERS.forEach((count,li)=>{
+    const x = (li/(depth-1)-0.5)*280;
+    for(let ni=0;ni<count;ni++){
+      const y = (ni/(count-1)-0.5)*(100+count*10);
+      const z = (Math.random()-0.5)*50;
+      nodes.push({li,ni,x,y,z,base:COLORS[li],glow:GLOWS[li],act:0});
+    }
+  });
+  for(let i=0;i<nodes.length;i++)
+    for(let j=0;j<nodes.length;j++)
+      if(nodes[j].li===nodes[i].li+1)
+        edges.push({a:i,b:j});
+}
+
+function project(x,y,z){
+  const cx=Math.cos(rotY),sx=Math.sin(rotY);
+  const cy=Math.cos(rotX),sy=Math.sin(rotX);
+  const x2=cx*x+sx*z, z2=-sx*x+cx*z;
+  const y2=cy*y-sy*z2, z3=sy*y+cy*z2;
+  const fov=700, sc=fov/(fov+z3+350);
+  return {sx:W/2+x2*sc*W/700, sy:H/2+y2*sc*H/520, sc};
+}
+
+function rgba(hex,a){
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function spawnSignal(){
+  const layer0=nodes.filter(n=>n.li===0);
+  const src=layer0[Math.floor(Math.random()*layer0.length)];
+  fireFrom(nodes.indexOf(src),0);
+}
+
+function fireFrom(idx,delay){
+  setTimeout(()=>{
+    nodes[idx].act=1;
+    const out=edges.filter(e=>e.a===idx);
+    out.forEach(e=>{
+      signals.push({edge:e,t:0,speed:0.016+Math.random()*0.012,color:nodes[idx].glow});
+    });
+  },delay);
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  frame++;
+  if(frame%90===0) spawnSignal();
+
+  signals.forEach(s=>{ s.t+=s.speed; });
+  signals=signals.filter(s=>{
+    if(s.t>=1){
+      const b=nodes[s.edge.b];
+      b.act=Math.min(b.act+0.65,1);
+      const next=edges.filter(e=>e.a===nodes.indexOf(b));
+      next.forEach(e=>signals.push({edge:e,t:0,speed:0.016+Math.random()*0.012,color:b.glow}));
+      return false;
+    }
+    return true;
+  });
+  nodes.forEach(n=>{ n.act*=0.955; });
+
+  edges.forEach(e=>{
+    const pa=project(nodes[e.a].x,nodes[e.a].y,nodes[e.a].z);
+    const pb=project(nodes[e.b].x,nodes[e.b].y,nodes[e.b].z);
+    ctx.beginPath();
+    ctx.moveTo(pa.sx,pa.sy);
+    ctx.lineTo(pb.sx,pb.sy);
+    ctx.strokeStyle=`rgba(120,120,160,0.14)`;
+    ctx.lineWidth=0.8*devicePixelRatio;
+    ctx.stroke();
+  });
+
+  signals.forEach(s=>{
+    const na=nodes[s.edge.a],nb=nodes[s.edge.b];
+    const pa=project(na.x,na.y,na.z);
+    const pb=project(nb.x,nb.y,nb.z);
+    const sx=pa.sx+(pb.sx-pa.sx)*s.t;
+    const sy=pa.sy+(pb.sy-pa.sy)*s.t;
+    const g=ctx.createRadialGradient(sx,sy,0,sx,sy,8*devicePixelRatio);
+    g.addColorStop(0,rgba(s.color,0.95));
+    g.addColorStop(1,rgba(s.color,0));
+    ctx.beginPath();
+    ctx.arc(sx,sy,8*devicePixelRatio,0,Math.PI*2);
+    ctx.fillStyle=g;
+    ctx.fill();
+  });
+
+  nodes.forEach(n=>{
+    const p=project(n.x,n.y,n.z);
+    const r=(9+p.sc*7)*devicePixelRatio;
+    const act=n.act;
+    if(act>0.05){
+      const gl=ctx.createRadialGradient(p.sx,p.sy,0,p.sx,p.sy,r*3);
+      gl.addColorStop(0,rgba(n.glow,act*0.55));
+      gl.addColorStop(1,rgba(n.glow,0));
+      ctx.beginPath();
+      ctx.arc(p.sx,p.sy,r*3,0,Math.PI*2);
+      ctx.fillStyle=gl;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(p.sx,p.sy,r,0,Math.PI*2);
+    ctx.fillStyle=act>0.1?rgba(n.glow,0.85+act*0.15):rgba(n.base,0.35);
+    ctx.fill();
+    ctx.strokeStyle=rgba(n.glow,0.55+act*0.4);
+    ctx.lineWidth=1.2*devicePixelRatio;
+    ctx.stroke();
+  });
+
+  rotY+=0.0025;
+  requestAnimationFrame(draw);
+}
+
+canvas.addEventListener('mousedown',e=>{dragging=true;lastMX=e.clientX;lastMY=e.clientY;});
+window.addEventListener('mouseup',()=>{dragging=false;});
+window.addEventListener('mousemove',e=>{
+  if(!dragging)return;
+  rotY+=(e.clientX-lastMX)*0.007;
+  rotX+=(e.clientY-lastMY)*0.007;
+  lastMX=e.clientX;lastMY=e.clientY;
+});
+canvas.addEventListener('touchstart',e=>{dragging=true;lastMX=e.touches[0].clientX;lastMY=e.touches[0].clientY;},{passive:true});
+window.addEventListener('touchend',()=>{dragging=false;});
+window.addEventListener('touchmove',e=>{
+  if(!dragging)return;
+  rotY+=(e.touches[0].clientX-lastMX)*0.007;
+  rotX+=(e.touches[0].clientY-lastMY)*0.007;
+  lastMX=e.touches[0].clientX;lastMY=e.touches[0].clientY;
+},{passive:true});
+
+window.addEventListener('resize',resize);
+resize();
+draw();
+</script>
+</body>
+</html>
